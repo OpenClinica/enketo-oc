@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa" xmlns:oc="http://openclinica.org/xforms">
+    <h:head>
+        <h:title>cross-form reads inside a repeat</h:title>
+        <model>
+            <instance>
+                <data id="calcs-external-in-repeat">
+                    <rep>
+                        <vis/>
+                        <ext_r/>
+                        <hid_r/>
+                    </rep>
+                    <meta>
+                        <instanceID/>
+                    </meta>
+                </data>
+            </instance>
+            <!-- Simulates the OpenClinica cross-form data the engine reads -->
+            <instance id="clinicaldata">
+                <root>
+                    <item>
+                        <value>2019-10-01</value>
+                    </item>
+                </root>
+            </instance>
+            <!-- Hidden calculated item (no form control) that reads the cross-form value; its bind comes first -->
+            <bind calculate=" ../ext_r " nodeset="/data/rep/hid_r" type="string"/>
+            <bind calculate="instance('clinicaldata')/root/item/value" nodeset="/data/rep/ext_r" type="string" oc:external="clinicaldata"/>
+            <bind jr:preload="uid" nodeset="/data/meta/instanceID" type="string"/>
+        </model>
+    </h:head>
+    <h:body>
+        <group ref="/data/rep">
+            <label>Repeat</label>
+            <repeat nodeset="/data/rep">
+                <input ref="/data/rep/vis">
+                    <label>Visible question</label>
+                </input>
+            </repeat>
+        </group>
+    </h:body>
+</h:html>
