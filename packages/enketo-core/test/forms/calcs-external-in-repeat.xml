@@ -6,8 +6,9 @@
             <instance>
                 <data id="calcs-external-in-repeat">
                     <rep>
+                        <vis/>
                         <ext_r/>
-                        <mirror_r/>
+                        <hid_r/>
                     </rep>
                     <meta>
                         <instanceID/>
@@ -22,9 +23,9 @@
                     </item>
                 </root>
             </instance>
-            <!-- Cross-form read and visible read-only mirror, both inside a repeat -->
+            <!-- Hidden calculated item (no form control) that reads the cross-form value; its bind comes first -->
+            <bind calculate=" ../ext_r " nodeset="/data/rep/hid_r" type="string"/>
             <bind calculate="instance('clinicaldata')/root/item/value" nodeset="/data/rep/ext_r" type="string" oc:external="clinicaldata"/>
-            <bind calculate=" /data/rep/ext_r " nodeset="/data/rep/mirror_r" readonly="true()" type="string"/>
             <bind jr:preload="uid" nodeset="/data/meta/instanceID" type="string"/>
         </model>
     </h:head>
@@ -32,8 +33,8 @@
         <group ref="/data/rep">
             <label>Repeat</label>
             <repeat nodeset="/data/rep">
-                <input ref="/data/rep/mirror_r">
-                    <label>Mirror in repeat</label>
+                <input ref="/data/rep/vis">
+                    <label>Visible question</label>
                 </input>
             </repeat>
         </group>

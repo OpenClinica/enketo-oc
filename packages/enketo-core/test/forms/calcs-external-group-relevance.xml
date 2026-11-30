@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<h:html xmlns="http://www.w3.org/2002/xforms" xmlns:h="http://www.w3.org/1999/xhtml" xmlns:jr="http://openrosa.org/javarosa" xmlns:oc="http://openclinica.org/xforms">
+    <h:head>
+        <h:title>cross-form read inside a group whose relevance reads a later cross-form value</h:title>
+        <model>
+            <instance>
+                <data id="calcs-external-group-relevance">
+                    <ext2/>
+                    <G>
+                        <ext1/>
+                        <imported/>
+                    </G>
+                    <meta>
+                        <instanceID/>
+                    </meta>
+                </data>
+            </instance>
+            <!-- Simulates the OpenClinica cross-form data the engine reads -->
+            <instance id="clinicaldata">
+                <root>
+                    <item>
+                        <value>2019-10-01</value>
+                    </item>
+                </root>
+            </instance>
+            <!-- Cross-form read inside G; its bind comes before ext2, so it is evaluated while ext2 is still empty -->
+            <bind calculate="instance('clinicaldata')/root/item/value" nodeset="/data/G/ext1" type="string" oc:external="clinicaldata"/>
+            <bind calculate="instance('clinicaldata')/root/item/value" nodeset="/data/ext2" type="string" oc:external="clinicaldata"/>
+            <!-- Read-only once() item whose value comes from an import -->
+            <bind calculate="once(.)" nodeset="/data/G/imported" readonly="true()" type="string"/>
+            <bind nodeset="/data/G" relevant=" /data/ext2  != ''"/>
+            <bind jr:preload="uid" nodeset="/data/meta/instanceID" type="string"/>
+        </model>
+    </h:head>
+    <h:body>
+        <group ref="/data/G">
+            <label>Group</label>
+            <input ref="/data/G/imported">
+                <label>Imported value</label>
+            </input>
+        </group>
+    </h:body>
+</h:html>
