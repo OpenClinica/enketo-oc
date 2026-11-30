@@ -49,12 +49,13 @@ describe('Config Model', () => {
     });
 
     afterEach(() => {
+        sandbox.restore();
+
         assignedEnvKeys.forEach((key) => {
             delete process.env[key];
         });
 
         assignedEnvKeys.length = 0;
-        sandbox.restore();
     });
 
     it('should return default list of themes', () => {
@@ -196,6 +197,114 @@ describe('Config Model', () => {
             );
             expect(config.server.redis.main.port).to.equal('6869');
             expect(config.server.redis.main.password).to.equal('pwd');
+        });
+    });
+
+    describe('when config.json exists, environment variables', () => {
+        const localConfigPath = path.resolve(
+            process.cwd(),
+            './config/config.json'
+        );
+
+        /**
+         * @param {object} localConfig
+         */
+        const stubLocalConfig = (localConfig) => {
+            const readFileSync = fs.readFileSync.bind(fs);
+
+            sandbox.stub(fs, 'readFileSync').callsFake((path, options) => {
+                if (path === localConfigPath) {
+                    return JSON.stringify(localConfig);
+                }
+
+                return readFileSync(path, options);
+            });
+        };
+
+        it('override the same setting in config.json', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            stubEnv('ENKETO_APP_NAME', 'from environment');
+            config = loadConfig();
+            expect(config.server['app name']).to.equal('from environment');
+        });
+
+        it('leave the config.json value when no variable is set', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            config = loadConfig();
+            expect(config.server['app name']).to.equal('from file');
+        });
+
+        it('fill a setting that exists only in config.json', () => {
+            stubLocalConfig({
+                'linked form and data server': { 'api key': '' },
+            });
+            stubEnv(
+                'ENKETO_LINKED_FORM_AND_DATA_SERVER_API_KEY',
+                'from environment'
+            );
+            config = loadConfig();
+            expect(
+                config.server['linked form and data server']['api key']
+            ).to.equal('from environment');
+        });
+
+        it('are ignored for an unknown setting', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            stubEnv('ENKETO_NOT_A_SETTING', 'from environment');
+            config = loadConfig();
+            expect(config.server).to.not.have.property('not a setting');
+            expect(config.server['app name']).to.equal('from file');
+        });
+    });
+
+    describe('logs at startup', () => {
+        /** @type {import('sinon').SinonStub} */
+        let log;
+
+        const logged = () => log.getCalls().map((call) => call.args[0]);
+
+        beforeEach(() => {
+            log = sandbox.stub(console, 'log');
+        });
+
+        it('which environment variables were applied and which were ignored, without values', () => {
+            stubEnv('ENKETO_APP_NAME', 'secret app name value');
+            stubEnv('ENKETO_NOT_A_SETTING', 'secret unknown value');
+            config = loadConfig();
+            const line = logged().find((msg) =>
+                msg.startsWith('Environment settings applied:')
+            );
+            expect(line).to.include('ENKETO_APP_NAME');
+            expect(line).to.include(
+                'ignored (no matching setting): ENKETO_NOT_A_SETTING'
+            );
+            expect(line).to.not.include('secret app name value');
+            expect(line).to.not.include('secret unknown value');
+        });
+
+        it('a list item variable that sets nothing as ignored', () => {
+            stubEnv('ENKETO_MAPS_0_BOGUS', 'nothing to set');
+            config = loadConfig();
+            const line = logged().find((msg) =>
+                msg.startsWith('Environment settings applied:')
+            );
+            expect(line).to.include(
+                'ignored (no matching setting): ENKETO_MAPS_0_BOGUS'
+            );
+        });
+
+        it('a variable naming a whole group of settings as ignored, leaving the group intact', () => {
+            const mainHost = config.server.redis.main.host;
+            stubEnv('ENKETO_REDIS_MAIN', 'not a group');
+            config = loadConfig();
+            const line = logged().find((msg) =>
+                msg.startsWith('Environment settings applied:')
+            );
+            expect(line).to.include(
+                'ignored (no matching setting): ENKETO_REDIS_MAIN'
+            );
+            expect(config.server.redis.main).to.be.an('object');
+            expect(config.server.redis.main.host).to.equal(mainHost);
         });
     });
 
