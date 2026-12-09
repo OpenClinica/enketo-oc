@@ -60,7 +60,8 @@ function _updateConfigFromEnv() {
     envVarNames.sort().forEach((envVarName) => {
         const isApplied =
             _updateConfigItemFromEnv(envVarName) ||
-            REDIS_URL_VARS.includes(envVarName);
+            (REDIS_URL_VARS.includes(envVarName) &&
+                Boolean(process.env[envVarName]));
         (isApplied ? applied : ignored).push(envVarName);
     });
 
@@ -68,7 +69,7 @@ function _updateConfigFromEnv() {
         console.log(
             `Environment settings applied: ${
                 applied.join(', ') || 'none'
-            }; ignored (no matching setting): ${ignored.join(', ') || 'none'}`
+            }; ignored: ${ignored.join(', ') || 'none'}`
         );
     }
 }
@@ -103,9 +104,17 @@ function _updateConfigItemFromEnv(envVarName) {
                 applied = true;
             } else if (nextNumberIndex === parts.length - 1) {
                 // simple populate array item (simple value)
-                setting[propName][parts[nextNumberIndex]] =
-                    process.env[envVarName];
-                applied = true;
+                const items = setting[propName];
+                const index = parts[nextNumberIndex];
+                const sample =
+                    typeof items[index] !== 'undefined'
+                        ? items[index]
+                        : items[index - 1];
+                // A variable cannot replace a list item that is a group of settings
+                if (!_isSettingGroup(sample)) {
+                    items[index] = process.env[envVarName];
+                    applied = true;
+                }
             } else if (
                 typeof setting[propName][parts[nextNumberIndex]] !== 'undefined'
             ) {
