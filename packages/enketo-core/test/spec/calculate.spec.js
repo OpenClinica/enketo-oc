@@ -749,4 +749,174 @@ describe('calculate functionality', () => {
             expect(optionLabels[3].textContent.trim()).to.equal('sp4');
         });
     });
+
+    // OC-11538: cross-form reads (oc:external="clinicaldata") have no form control, so they sit in the hidden calculated
+    // items after all visible questions. They must still be evaluated before the other calculations and relevance logic,
+    // otherwise dependent items briefly get an empty value (which the OC controller turns into field submissions)
+    // before the cross-form value arrives.
+    describe('cross-form reads (oc:external="clinicaldata") on form load', () => {
+        const EXTERNAL_VALUE = '2019-10-01';
+        const record = (mirror, imported) =>
+            `<data xmlns:oc="http://openclinica.org/xforms" id="calcs-external-first"><ext/><mirror>${mirror}</mirror><imported>${imported}</imported><meta><instanceID>uuid:1</instanceID></meta></data>`;
+
+        /**
+         * @param {string} recordStr
+         * @return {{ form: any, updates: Record<string, string[]> }} the form and, per node, every value it got while loading
+         */
+        const initWithExternalRead = (recordStr) => {
+            const form = loadForm('calcs-external-first.xml', recordStr);
+
+            // The mock forms are transformed without the openclinica option, so set the attribute the OC transformer generates.
+            form.view.html
+                .querySelector('input[name="/data/ext"]')
+                .setAttribute('data-oc-external', 'clinicaldata');
+
+            const updates = { mirror: [], imported: [] };
+
+            form.view.html.addEventListener(events.DataUpdate().type, (e) => {
+                const [name] = e.detail.nodes || [];
+
+                if (updates[name]) {
+                    updates[name].push(
+                        form.model.node(`/data/${name}`).getVal()
+                    );
+                }
+            });
+            form.init();
+
+            return { form, updates };
+        };
+
+        it('does not empty a stored dependent value before the cross-form value is read', () => {
+            const { form, updates } = initWithExternalRead(
+                record(EXTERNAL_VALUE, '')
+            );
+
+            expect(form.model.node('/data/ext').getVal()).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(form.model.node('/data/mirror').getVal()).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(updates.mirror).to.deep.equal([]);
+        });
+
+        it('keeps an imported read-only once() value whose relevance depends on a cross-form value', () => {
+            const { form, updates } = initWithExternalRead(
+                record(EXTERNAL_VALUE, 'RANDOMIZED')
+            );
+
+            expect(form.model.node('/data/imported').getVal()).to.equal(
+                'RANDOMIZED'
+            );
+            expect(updates.imported).to.deep.equal([]);
+        });
+
+        it('still fills the dependent value when the stored value is outdated', () => {
+            const { form, updates } = initWithExternalRead(
+                record('2018-01-01', '')
+            );
+
+            expect(form.model.node('/data/mirror').getVal()).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(updates.mirror).to.deep.equal([EXTERNAL_VALUE]);
+        });
+
+        // Guard (also passes without the OC-11538 fix): the first pass must not break the new-record path.
+        it('fills the dependent value on a new record', () => {
+            const { form, updates } = initWithExternalRead(null);
+
+            expect(form.model.node('/data/mirror').getVal()).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(updates.mirror).to.deep.equal([EXTERNAL_VALUE]);
+        });
+    });
+
+    // Loads a mock form in edit mode, sets data-oc-external as the OC transformer does (mock forms are transformed
+    // without the openclinica option), and records every value each watched node gets while the form loads.
+    const initWithExternalReads = (
+        formName,
+        recordStr,
+        externalPaths,
+        watchedNames
+    ) => {
+        const form = loadForm(formName, recordStr);
+
+        externalPaths.forEach((path) =>
+            form.view.html
+                .querySelector(`input[name="${path}"]`)
+                .setAttribute('data-oc-external', 'clinicaldata')
+        );
+
+        const updates = Object.fromEntries(
+            watchedNames.map((name) => [name, []])
+        );
+
+        form.view.html.addEventListener(events.DataUpdate().type, (e) => {
+            const [name] = e.detail.nodes || [];
+
+            if (updates[name]) {
+                updates[name].push(
+                    form.model.xml.querySelector(name).textContent
+                );
+            }
+        });
+        form.init();
+
+        return { form, updates };
+    };
+
+    describe('cross-form reads (oc:external="clinicaldata") in less common form shapes on form load', () => {
+        const EXTERNAL_VALUE = '2019-10-01';
+
+        it('keeps an imported value in a group whose relevance reads a later cross-form value', () => {
+            const { form, updates } = initWithExternalReads(
+                'calcs-external-group-relevance.xml',
+                '<data xmlns:oc="http://openclinica.org/xforms" id="calcs-external-group-relevance"><ext2/><G><ext1/><imported>RANDOMIZED</imported></G><meta><instanceID>uuid:1</instanceID></meta></data>',
+                ['/data/G/ext1', '/data/ext2'],
+                ['imported']
+            );
+
+            expect(form.model.node('/data/G/imported').getVal()).to.equal(
+                'RANDOMIZED'
+            );
+            expect(updates.imported).to.deep.equal([]);
+        });
+
+        it('does not empty a stored value at the end of a chain of 3 cross-form reads in reverse order', () => {
+            const { form, updates } = initWithExternalReads(
+                'calcs-external-chain.xml',
+                `<data xmlns:oc="http://openclinica.org/xforms" id="calcs-external-chain"><ext1/><ext2/><ext3/><mirror>${EXTERNAL_VALUE}</mirror><meta><instanceID>uuid:1</instanceID></meta></data>`,
+                ['/data/ext1', '/data/ext2', '/data/ext3'],
+                ['mirror']
+            );
+
+            expect(form.model.node('/data/mirror').getVal()).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(updates.mirror).to.deep.equal([]);
+        });
+    });
+
+    describe('cross-form reads (oc:external="clinicaldata") inside a repeat on form load', () => {
+        const EXTERNAL_VALUE = '2019-10-01';
+
+        // The hidden inputs of repeat calculations are in #or-calculated-items, outside .or-repeat, so the first pass
+        // evaluates them. Without that pass, hid_r (bind before ext_r) gets '' and then the cross-form value.
+        it('does not empty a stored hidden value inside a repeat before the cross-form value is read', () => {
+            const { form, updates } = initWithExternalReads(
+                'calcs-external-in-repeat.xml',
+                `<data xmlns:oc="http://openclinica.org/xforms" id="calcs-external-in-repeat"><rep><vis/><ext_r/><hid_r>${EXTERNAL_VALUE}</hid_r></rep><meta><instanceID>uuid:1</instanceID></meta></data>`,
+                ['/data/rep/ext_r'],
+                ['hid_r']
+            );
+
+            expect(form.model.xml.querySelector('hid_r').textContent).to.equal(
+                EXTERNAL_VALUE
+            );
+            expect(updates.hid_r).to.deep.equal([]);
+        });
+    });
 });

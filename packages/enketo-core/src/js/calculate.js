@@ -42,6 +42,34 @@ export default {
 
         this.initialized = false;
         this.preInitRelevance = new WeakMap();
+        // OC-11538: cross-form reads have no form control, so they are placed after all visible questions. Evaluate them
+        // first, otherwise items that depend on them are evaluated (and set to an empty value) before their value is read.
+        // Repeat the pass until no cross-form value changes, so a cross-form read can read another one placed later.
+        // The number of cross-form reads limits the passes (a chain can be no longer than that).
+        const externalFilter = '[data-oc-external="clinicaldata"]';
+        const maxPasses = this.form.getRelatedNodes(
+            'data-calculate',
+            externalFilter
+        ).length;
+        let changed = true;
+        const onChange = () => {
+            changed = true;
+        };
+
+        this.form.model.events.addEventListener(
+            events.DataUpdate().type,
+            onChange
+        );
+        for (let pass = 0; changed && pass < maxPasses; pass += 1) {
+            changed = false;
+            this.update({}, externalFilter);
+        }
+        this.form.model.events.removeEventListener(
+            events.DataUpdate().type,
+            onChange
+        );
+        // Relevance cached in the passes above can be based on empty cross-form values.
+        this.preInitRelevance = new WeakMap();
         this.update();
         this.initialized = true;
     },
