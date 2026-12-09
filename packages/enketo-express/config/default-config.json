@@ -1,7 +1,7 @@
 {
     "app name": "Enketo Smart Paper for KoBoCAT",
     "port": "8005",
-    "account manager api key": "ocrocks",
+    "account manager api key": "",
     "max processes": 16,
     "offline enabled": true,
     "id length": 8,

@@ -15,7 +15,23 @@ const accountModel = require('../../app/models/account-model');
 chai.use(chaiAsPromised);
 
 describe('OC Account manager API', () => {
-    const validAccountManagerApiKey = config['account manager api key'];
+    // The committed default key is empty, so these tests set their own and restore it after
+    const validAccountManagerApiKey = 'test-account-manager-api-key';
+    let originalConfigKey;
+    let originalAppKey;
+
+    before(() => {
+        originalConfigKey = config['account manager api key'];
+        originalAppKey = app.get('account manager api key');
+        config['account manager api key'] = validAccountManagerApiKey;
+        app.set('account manager api key', validAccountManagerApiKey);
+    });
+
+    after(() => {
+        config['account manager api key'] = originalConfigKey;
+        app.set('account manager api key', originalAppKey);
+    });
+
     const invalidAccountManagerApiKey = 'bad';
     const validAuth = {
         Authorization: `Basic ${Buffer.from(

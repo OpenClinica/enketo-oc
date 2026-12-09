@@ -49,12 +49,13 @@ describe('Config Model', () => {
     });
 
     afterEach(() => {
+        sandbox.restore();
+
         assignedEnvKeys.forEach((key) => {
             delete process.env[key];
         });
 
         assignedEnvKeys.length = 0;
-        sandbox.restore();
     });
 
     it('should return default list of themes', () => {
@@ -196,6 +197,148 @@ describe('Config Model', () => {
             );
             expect(config.server.redis.main.port).to.equal('6869');
             expect(config.server.redis.main.password).to.equal('pwd');
+        });
+    });
+
+    describe('when config.json exists, environment variables', () => {
+        const localConfigPath = path.resolve(
+            process.cwd(),
+            './config/config.json'
+        );
+
+        /**
+         * @param {object} localConfig
+         */
+        const stubLocalConfig = (localConfig) => {
+            const readFileSync = fs.readFileSync.bind(fs);
+
+            sandbox.stub(fs, 'readFileSync').callsFake((path, options) => {
+                if (path === localConfigPath) {
+                    return JSON.stringify(localConfig);
+                }
+
+                return readFileSync(path, options);
+            });
+        };
+
+        it('override the same setting in config.json', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            stubEnv('ENKETO_APP_NAME', 'from environment');
+            config = loadConfig();
+            expect(config.server['app name']).to.equal('from environment');
+        });
+
+        it('leave the config.json value when no variable is set', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            config = loadConfig();
+            expect(config.server['app name']).to.equal('from file');
+        });
+
+        it('fill a setting that exists only in config.json', () => {
+            stubLocalConfig({
+                'linked form and data server': { 'api key': '' },
+            });
+            stubEnv(
+                'ENKETO_LINKED_FORM_AND_DATA_SERVER_API_KEY',
+                'from environment'
+            );
+            config = loadConfig();
+            expect(
+                config.server['linked form and data server']['api key']
+            ).to.equal('from environment');
+        });
+
+        it('are ignored for an unknown setting', () => {
+            stubLocalConfig({ 'app name': 'from file' });
+            stubEnv('ENKETO_NOT_A_SETTING', 'from environment');
+            config = loadConfig();
+            expect(config.server).to.not.have.property('not a setting');
+            expect(config.server['app name']).to.equal('from file');
+        });
+    });
+
+    describe('logs at startup', () => {
+        /** @type {import('sinon').SinonStub} */
+        let log;
+
+        const logged = () => log.getCalls().map((call) => call.args[0]);
+
+        // Reads the startup line into its applied and ignored variable names
+        const startupLine = () => {
+            const line = logged().find((msg) =>
+                msg.startsWith('Environment settings applied:')
+            );
+            const [appliedPart, ignoredPart] = line
+                .replace('Environment settings applied: ', '')
+                .split('; ignored: ');
+            return {
+                line,
+                applied: appliedPart.split(', '),
+                ignored: ignoredPart.split(', '),
+            };
+        };
+
+        beforeEach(() => {
+            log = sandbox.stub(console, 'log');
+        });
+
+        it('which environment variables were applied and which were ignored, without values', () => {
+            stubEnv('ENKETO_APP_NAME', 'secret app name value');
+            stubEnv('ENKETO_NOT_A_SETTING', 'secret unknown value');
+            config = loadConfig();
+            const { line, applied, ignored } = startupLine();
+            expect(applied).to.include('ENKETO_APP_NAME');
+            expect(ignored).to.include('ENKETO_NOT_A_SETTING');
+            expect(line).to.not.include('secret app name value');
+            expect(line).to.not.include('secret unknown value');
+        });
+
+        it('a list item variable that sets nothing as ignored', () => {
+            stubEnv('ENKETO_MAPS_0_BOGUS', 'nothing to set');
+            config = loadConfig();
+            expect(startupLine().ignored).to.include('ENKETO_MAPS_0_BOGUS');
+        });
+
+        it('a variable naming a whole group of settings as ignored, leaving the group intact', () => {
+            const mainHost = config.server.redis.main.host;
+            stubEnv('ENKETO_REDIS_MAIN', 'not a group');
+            config = loadConfig();
+            expect(startupLine().ignored).to.include('ENKETO_REDIS_MAIN');
+            expect(config.server.redis.main).to.be.an('object');
+            expect(config.server.redis.main.host).to.equal(mainHost);
+        });
+
+        it('a variable naming a list item that is a group of settings as ignored, leaving the item intact', () => {
+            stubEnv('ENKETO_MAPS_0', 'not a group');
+            config = loadConfig();
+            expect(startupLine().ignored).to.include('ENKETO_MAPS_0');
+            expect(config.server.maps[0]).to.be.an('object');
+            expect(config.server.maps[0].name).to.equal('streets');
+        });
+
+        it('a variable naming a new list item in a list of groups as ignored', () => {
+            stubEnv('ENKETO_MAPS_1', 'not a group');
+            config = loadConfig();
+            expect(startupLine().ignored).to.include('ENKETO_MAPS_1');
+            expect(config.server.maps.length).to.equal(1);
+        });
+
+        it('an empty Redis URL variable as ignored', () => {
+            stubEnv('ENKETO_REDIS_MAIN_URL', '');
+            config = loadConfig();
+            expect(startupLine().ignored).to.include('ENKETO_REDIS_MAIN_URL');
+        });
+
+        it('a Redis URL variable with a value as applied, without the value', () => {
+            stubEnv(
+                'ENKETO_REDIS_MAIN_URL',
+                'redis://h:pwd@redis.example.com:6869'
+            );
+            config = loadConfig();
+            const { line, applied } = startupLine();
+            expect(applied).to.include('ENKETO_REDIS_MAIN_URL');
+            expect(line).to.not.include('pwd');
+            expect(config.server.redis.main.host).to.equal('redis.example.com');
         });
     });
 

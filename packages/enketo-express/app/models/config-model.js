@@ -15,6 +15,9 @@ const pkgDir = require('pkg-dir');
 const { execSync } = require('child_process');
 // var debug = require( 'debug' )( 'config-model' );
 
+// Redis URL variables are applied separately by _setRedisConfigFromEnv
+const REDIS_URL_VARS = ['ENKETO_REDIS_MAIN_URL', 'ENKETO_REDIS_CACHE_URL'];
+
 // Merge default and local config files if a local config.json file exists
 try {
     const localConfigJSON = String(
@@ -29,19 +32,21 @@ try {
         }
     });
 } catch (err) {
-    // Override default config with environment variables if a local config.json does not exist
-    console.warn(
-        'No local config.json found. Will check environment variables instead.'
-    );
-    _updateConfigFromEnv(config);
-    _setRedisConfigFromEnv();
+    console.warn('No local config.json found.');
 }
 
+// Environment variables override the default config and config.json
+_updateConfigFromEnv(config);
+_setRedisConfigFromEnv();
+
 /**
- * Updates all configuration items for which an environment variable was set.
+ * Updates all configuration items for which an environment variable was set,
+ * and logs which variable names were applied or ignored (never their values).
  */
 function _updateConfigFromEnv() {
     const envVarNames = [];
+    const applied = [];
+    const ignored = [];
 
     for (const envVarName in process.env) {
         if (
@@ -52,13 +57,28 @@ function _updateConfigFromEnv() {
         }
     }
 
-    envVarNames.sort().forEach(_updateConfigItemFromEnv);
+    envVarNames.sort().forEach((envVarName) => {
+        const isApplied =
+            _updateConfigItemFromEnv(envVarName) ||
+            (REDIS_URL_VARS.includes(envVarName) &&
+                Boolean(process.env[envVarName]));
+        (isApplied ? applied : ignored).push(envVarName);
+    });
+
+    if (envVarNames.length) {
+        console.log(
+            `Environment settings applied: ${
+                applied.join(', ') || 'none'
+            }; ignored: ${ignored.join(', ') || 'none'}`
+        );
+    }
 }
 
 /**
  * Updates a configuration item that corresponds to the provided environment variable name.
  *
  * @param { string } envVarName - environment variable name
+ * @return { boolean } whether the variable's value was set on a setting
  */
 function _updateConfigItemFromEnv(envVarName) {
     const parts = envVarName.split('_').slice(1).map(_convertNumbers);
@@ -68,6 +88,7 @@ function _updateConfigItemFromEnv(envVarName) {
     let settingArr;
     let setting;
     let propName;
+    let applied = false;
 
     while (proceed) {
         proceed = false;
@@ -76,12 +97,24 @@ function _updateConfigItemFromEnv(envVarName) {
         if (settingArr) {
             setting = settingArr[0];
             propName = settingArr[1];
-            if (!Array.isArray(setting[propName])) {
+            if (_isSettingGroup(setting[propName])) {
+                // A variable cannot replace a whole group of settings
+            } else if (!Array.isArray(setting[propName])) {
                 setting[propName] = _convertType(process.env[envVarName]);
+                applied = true;
             } else if (nextNumberIndex === parts.length - 1) {
                 // simple populate array item (simple value)
-                setting[propName][parts[nextNumberIndex]] =
-                    process.env[envVarName];
+                const items = setting[propName];
+                const index = parts[nextNumberIndex];
+                const sample =
+                    typeof items[index] !== 'undefined'
+                        ? items[index]
+                        : items[index - 1];
+                // A variable cannot replace a list item that is a group of settings
+                if (!_isSettingGroup(sample)) {
+                    items[index] = process.env[envVarName];
+                    applied = true;
+                }
             } else if (
                 typeof setting[propName][parts[nextNumberIndex]] !== 'undefined'
             ) {
@@ -97,6 +130,18 @@ function _updateConfigItemFromEnv(envVarName) {
             }
         }
     }
+
+    return applied;
+}
+
+/**
+ * Tells whether a setting is a group of settings rather than a single value.
+ *
+ * @param { * } value - setting value
+ * @return { boolean } whether the value is a group of settings
+ */
+function _isSettingGroup(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**
