@@ -9,19 +9,21 @@
  * MAKE A BACKUP BEFORE RUNNING THIS SCRIPT TO REMOVE DUPLICATES!
  */
 const config = require('../app/models/config-model').server;
+const {
+    isFedrampEnabled,
+    getRedisOptions,
+} = require('../app/lib/redis-options');
+
+const fedrampEnabled = isFedrampEnabled(config);
 const mainClient = require('redis').createClient(
     config.redis.main.port,
     config.redis.main.host,
-    {
-        auth_pass: config.redis.main.password,
-    }
+    getRedisOptions(config.redis.main, fedrampEnabled)
 );
 const cacheClient = require('redis').createClient(
     config.redis.cache.port,
     config.redis.cache.host,
-    {
-        auth_pass: config.redis.cache.password,
-    }
+    getRedisOptions(config.redis.cache, fedrampEnabled)
 );
 const fs = require('fs');
 const path = require('path');
