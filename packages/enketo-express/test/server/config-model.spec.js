@@ -122,6 +122,13 @@ describe('Config Model', () => {
             ).to.equal(true);
         });
 
+        it('for the FedRAMP setting', () => {
+            expect(config.server.fedramp.enabled).to.equal(false);
+            stubEnv('ENKETO_FEDRAMP_ENABLED', 'true'); // string!
+            config = loadConfig();
+            expect(config.server.fedramp.enabled).to.equal(true);
+        });
+
         it('for null values', () => {
             expect(config.server.support.email).to.be.a('string');
             stubEnv('ENKETO_SUPPORT_EMAIL', 'null'); // string!

@@ -9,19 +9,33 @@
  * MAKE A BACKUP BEFORE RUNNING THIS SCRIPT TO REMOVE DUPLICATES!
  */
 const config = require('../app/models/config-model').server;
+const {
+    isFedrampEnabled,
+    getRedisOptions,
+    getFedrampRedisProblems,
+} = require('../app/lib/redis-options');
+
+// Same FedRAMP check as app.js, before any Redis client is created
+const fedrampProblems = getFedrampRedisProblems(config);
+if (fedrampProblems.length) {
+    console.error(
+        `FedRAMP check failed: ${fedrampProblems.join(
+            ' and '
+        )}. This tool will not run.`
+    );
+    process.exit(1);
+}
+
+const fedrampEnabled = isFedrampEnabled(config);
 const mainClient = require('redis').createClient(
     config.redis.main.port,
     config.redis.main.host,
-    {
-        auth_pass: config.redis.main.password,
-    }
+    getRedisOptions(config.redis.main, fedrampEnabled)
 );
 const cacheClient = require('redis').createClient(
     config.redis.cache.port,
     config.redis.cache.host,
-    {
-        auth_pass: config.redis.cache.password,
-    }
+    getRedisOptions(config.redis.cache, fedrampEnabled)
 );
 const fs = require('fs');
 const path = require('path');

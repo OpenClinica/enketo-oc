@@ -5,9 +5,22 @@ const cluster = require('cluster');
 const config = require('./app/models/config-model');
 const numCPUs = require('os').cpus().length;
 
+const { getFedrampRedisProblems } = require('./app/lib/redis-options');
+
 const numProcesses = Math.min(config.server['max processes'], numCPUs);
 
 if (cluster.isMaster) {
+    // Don't start in FedRAMP mode unless Redis is set up for it
+    const fedrampProblems = getFedrampRedisProblems(config.server);
+    if (fedrampProblems.length) {
+        console.error(
+            `FedRAMP check failed: ${fedrampProblems.join(
+                ' and '
+            )}. Enketo will not start.`
+        );
+        process.exit(1);
+    }
+
     // Fork workers.
     for (let i = 0; i < numProcesses; i++) {
         cluster.fork();
