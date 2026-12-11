@@ -33,11 +33,11 @@ describe('Redis options', () => {
             [false, false],
             ['false', false],
             [undefined, false],
-            [null, false],
             ['True', true],
             [' TRUE ', true],
             [' False ', false],
             // Anything else counts as on, so a typo can't switch protection off
+            [null, true],
             ['yes', true],
             ['on', true],
             [1, true],
@@ -64,10 +64,13 @@ describe('Redis options', () => {
             });
         });
 
-        it('connects over TLS and checks the host name when FedRAMP is on', () => {
+        it('connects over TLS and checks the certificate and host name when FedRAMP is on', () => {
             expect(getRedisOptions(store, true)).to.deep.equal({
                 auth_pass: 'secret',
-                tls: { servername: 'main.example.com' },
+                tls: {
+                    servername: 'main.example.com',
+                    rejectUnauthorized: true,
+                },
             });
         });
     });
@@ -106,7 +109,7 @@ describe('Redis options', () => {
             ).to.deep.equal(['the Redis main store has no password']);
         });
 
-        ['yes', 'on', 1, 'tru', ''].forEach((enabled) => {
+        ['yes', 'on', 1, 'tru', '', null].forEach((enabled) => {
             it(`reports an unrecognised setting (${JSON.stringify(
                 enabled
             )}) and still checks the passwords`, () => {
@@ -119,7 +122,7 @@ describe('Redis options', () => {
             });
         });
 
-        [true, 'True', ' false ', undefined, null].forEach((enabled) => {
+        [true, 'True', ' false ', undefined].forEach((enabled) => {
             it(`does not report the setting ${JSON.stringify(
                 enabled
             )} as unrecognised`, () => {

@@ -21,7 +21,7 @@ const getFedrampSetting = (config) => {
 
 /**
  * Tells whether FedRAMP mode is on. Any value other than an unset or false one
- * counts as on, so a mistyped value can't switch the protection off.
+ * counts as on, so a mistyped value (or null) can't switch the protection off.
  *
  * @param {object} config - server configuration
  * @return {boolean} whether FedRAMP mode is on
@@ -29,12 +29,7 @@ const getFedrampSetting = (config) => {
 const isFedrampEnabled = (config) => {
     const value = getFedrampSetting(config);
 
-    return !(
-        value === undefined ||
-        value === null ||
-        value === false ||
-        value === 'false'
-    );
+    return !(value === undefined || value === false || value === 'false');
 };
 
 /**
@@ -48,8 +43,9 @@ const getRedisOptions = (store, fedrampEnabled) => {
     const options = { auth_pass: store.password };
 
     if (fedrampEnabled) {
-        // Encrypt the connection and check the server certificate matches the host
-        options.tls = { servername: store.host };
+        // Encrypt the connection and check the server certificate matches the host.
+        // The check is set explicitly so NODE_TLS_REJECT_UNAUTHORIZED can't switch it off.
+        options.tls = { servername: store.host, rejectUnauthorized: true };
     }
 
     return options;
@@ -65,11 +61,7 @@ const getFedrampRedisProblems = (config) => {
     const problems = [];
     const value = getFedrampSetting(config);
 
-    if (
-        value !== undefined &&
-        value !== null &&
-        !FEDRAMP_VALUES.includes(value)
-    ) {
+    if (value !== undefined && !FEDRAMP_VALUES.includes(value)) {
         problems.push('fedramp.enabled must be true or false');
     }
 
