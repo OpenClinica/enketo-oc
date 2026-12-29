@@ -62,7 +62,13 @@ class TimepickerExtended extends Widget {
 
         // handle original input focus
         this.element.addEventListener(events.ApplyFocus().type, () => {
+            // The picker fills in the current time when an empty input gets focus.
+            // Focus that the form sets, not the user, must not change the value.
+            const picker = $(this.fakeTimeI).data('timepicker');
+            const { defaultTime } = picker;
+            picker.defaultTime = false;
             this.fakeTimeI.focus();
+            picker.defaultTime = defaultTime;
         });
     }
 

@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { Form } from '../../public/js/src/module/form-oc';
 import en from '../../locales/src/en/translation-additions.json';
+import gui from '../../public/js/src/module/gui';
 import forms from './forms/forms';
 import '../../public/js/src/module/form-model-oc';
 
@@ -333,5 +334,43 @@ describe('Errors tied to their field and announced', () => {
         expect(en.constraint.attention_plural).to.equal(
             '__count__ questions need attention'
         );
+    });
+});
+
+describe('OC-29985: strict checks pass the refused control to the alert', () => {
+    const FORM = `<form class="or"><section class="form-logo"></section><h3 id="form-title">f</h3>
+        <label class="question oc-strict-constraint"><span lang="" class="question-label active">a</span><input type="number" name="/data/a" data-type-xml="int" data-constraint=". &gt; 0" data-oc-constraint-type="strict"><span lang="" class="or-constraint-msg active">Too low</span></label>
+        <label class="question oc-strict-required"><span lang="" class="question-label active">b</span><input type="text" name="/data/b" data-type-xml="string" data-required="true()" data-oc-required-type="strict"><span lang="" class="or-required-msg active">Needed</span></label>
+        </form>`;
+    const MODEL =
+        '<model><instance><data id="f"><a>5</a><b>x</b><meta><instanceID/></meta></data></instance></model>';
+    let form;
+
+    beforeEach(() => {
+        const formEl = range
+            .createContextualFragment(`<div>${FORM}</div>`)
+            .querySelector('form');
+        form = new Form(formEl, { modelStr: MODEL });
+        form.init();
+        sinon.stub(gui, 'alertStrictError');
+    });
+
+    afterEach(() => {
+        gui.alertStrictError.restore();
+    });
+
+    [
+        ['constraint', '/data/a', '0', '5'],
+        ['required', '/data/b', '', 'x'],
+    ].forEach(([type, name, refused, previous]) => {
+        it(`strict ${type}`, () => {
+            const control = form.view.html.querySelector(`[name="${name}"]`);
+            control.value = refused;
+            control.dispatchEvent(new Event('change', { bubbles: true }));
+
+            expect(gui.alertStrictError).to.have.been.calledOnce;
+            expect(gui.alertStrictError.firstCall.args[1]).to.equal(control);
+            expect(control.value).to.equal(previous);
+        });
     });
 });

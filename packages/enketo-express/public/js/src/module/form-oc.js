@@ -225,7 +225,7 @@ Form.prototype.strictRequiredCheckHandler = function (evt, input) {
     if (n.val === '' && this.model.node(n.path, n.ind).isRequired(n.required)) {
         const question = input.closest('.question');
         const msg = question.querySelector('.or-required-msg.active').innerHTML;
-        gui.alertStrictError(msg);
+        gui.alertStrictError(msg, input);
         // Cancel propagation input
         evt.stopImmediatePropagation();
         const currentModelValue = that.model.node(n.path, n.ind).getVal();
@@ -292,7 +292,7 @@ Form.prototype.strictConstraintCheckHandler = function (evt, input) {
         const msg = question.querySelector(
             '.or-constraint-msg.active'
         ).innerHTML;
-        gui.alertStrictError(msg);
+        gui.alertStrictError(msg, input);
         // Cancel propagation input
         evt.stopImmediatePropagation();
         const currentModelValue = that.model.node(n.path, n.ind).getVal();

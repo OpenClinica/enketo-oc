@@ -162,7 +162,7 @@ function _getOpener() {
  * keeps Tab inside it, and gives focus back to the opener when it closes.
  *
  * @param {object} vexInstance - the instance that vex.dialog.* returns
- * @param {HTMLElement|null} opener - the element focused before the dialog opened
+ * @param {HTMLElement|null} opener - the element to give focus back to
  */
 function _makeDialogAccessible(vexInstance, opener) {
     const { contentEl, closeEl, options } = vexInstance;
@@ -217,6 +217,10 @@ function _makeDialogAccessible(vexInstance, opener) {
                 (!active || active === document.body)
             ) {
                 opener.focus();
+                if (document.activeElement !== opener) {
+                    // A form control that a widget hides: the widget takes the focus.
+                    opener.dispatchEvent(events.ApplyFocus());
+                }
             }
         };
 
@@ -421,10 +425,10 @@ function feedback(message, heading = t('feedback.header')) {
  * @param { string } message - message to show
  * @param {string=} heading - heading to show
  * @param {string=} level - css class or normal (no styling) ('alert', 'info', 'warning', 'error', 'success', 'oc-strict-error')
+ * @param {HTMLElement=} opener - element to give focus back to when the alert closes
  */
-function alert(message, heading, level) {
+function alert(message, heading, level, opener = _getOpener()) {
     level = level || 'error';
-    const opener = _getOpener();
     vex.closeAll();
     const instance = vex.dialog.alert({
         unsafeMessage: `<span>${message}</span>`,
@@ -634,14 +638,23 @@ function alertLoadErrorsOc(loadErrors) {
     alert(errorStringHTML, t('alert.loaderror.heading'));
 }
 
-function alertStrictError(msg) {
+/**
+ * Shows the alert for a value that a strict check refuses.
+ * The check runs in the change event. When the user leaves the field, the browser fires that
+ * event with focus already on body, so the opener cannot come from document.activeElement.
+ *
+ * @param {string} msg - message to show
+ * @param {HTMLElement} control - form control with the refused value; gets focus when the alert closes
+ */
+function alertStrictError(msg, control) {
     msg += `<p><strong>${t(
         'fieldsubmission.alert.stricterror.msg'
     )}</strong></p>`;
     alert(
         msg,
         t('fieldsubmission.alert.stricterror.heading'),
-        'oc-strict-error'
+        'oc-strict-error',
+        control
     );
 }
 

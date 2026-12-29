@@ -163,6 +163,50 @@ describe('vex dialog accessibility', () => {
         expect(document.activeElement).to.equal(opener);
     });
 
+    // The strict check runs in the change event. The browser fires it while the field
+    // loses focus, when document.activeElement is already the body.
+    it('closing a strict error alert returns focus to the field that was left', () => {
+        const field = add('<input type="text">');
+        let activeAtChange;
+        field.addEventListener('change', () => {
+            activeAtChange = document.activeElement;
+            gui.alertStrictError('msg', field);
+        });
+        field.focus();
+        document.execCommand('insertText', false, '0');
+        field.blur();
+        expect(activeAtChange).to.equal(document.body);
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(field);
+    });
+
+    it('closing a strict error alert gives focus to the widget of a hidden control', () => {
+        const control = add('<input type="text" style="display: none">');
+        const widget = add('<input type="text">');
+        control.addEventListener('applyfocus', () => widget.focus());
+        gui.alertStrictError('msg', control);
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(widget);
+    });
+
+    it('closing another alert that was opened from the body leaves focus on the body', () => {
+        const field = add('<input type="text">');
+        field.focus();
+        field.blur();
+        gui.alert('msg');
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(document.body);
+    });
+
     // The Complete button is disabled (btnBusyState) while Confirm Completion is open.
     it('closing returns focus to an opener that was disabled at open, once it is enabled again', async () => {
         const opener = add('<button type="button">open</button>');

@@ -1,3 +1,5 @@
+import $ from 'jquery';
+import events from '../../src/js/event';
 import { initTimeLocalization } from '../../src/js/format';
 import Timepicker from '../../src/widget/time/timepicker-extended';
 import { runAllCommonWidgetTests } from '../helpers/test-widget';
@@ -62,6 +64,50 @@ describe('timepicker widget', () => {
             fakeInput.dispatchEvent(new Event('change'));
 
             expect(input.value).to.equal('');
+        });
+    });
+
+    describe('focus on an empty input', () => {
+        let question;
+        let control;
+        let fakeInput;
+
+        beforeEach(() => {
+            const fragment = document
+                .createRange()
+                .createContextualFragment(FORM);
+            question = fragment.querySelector('form');
+            document.body.append(question);
+            control = question.querySelector('input');
+            // eslint-disable-next-line no-new
+            new Timepicker(control);
+            fakeInput = question.querySelector('.widget input');
+            control.onchange = sinon.stub();
+        });
+
+        afterEach(() => {
+            $(fakeInput).timepicker('remove');
+            question.remove();
+        });
+
+        it('set by the form does not fill in the current time', () => {
+            control.dispatchEvent(events.ApplyFocus());
+
+            expect(document.activeElement).to.equal(fakeInput);
+            expect(fakeInput.value).to.equal('');
+            expect(control.onchange.callCount).to.equal(0);
+        });
+
+        it('set by the user fills in the current time, also after focus set by the form', () => {
+            control.dispatchEvent(events.ApplyFocus());
+            document.body.dispatchEvent(
+                new MouseEvent('mousedown', { bubbles: true })
+            );
+            fakeInput.blur();
+            fakeInput.focus();
+
+            expect(fakeInput.value).not.to.equal('');
+            expect(control.value).not.to.equal('');
         });
     });
 });
