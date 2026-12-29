@@ -98,13 +98,13 @@ describe('timepicker widget', () => {
             expect(control.onchange.callCount).to.equal(0);
         });
 
-        it('set by the user fills in the current time, also after focus set by the form', () => {
+        it('set by the form keeps the current time for a later click by the user', () => {
             control.dispatchEvent(events.ApplyFocus());
             document.body.dispatchEvent(
                 new MouseEvent('mousedown', { bubbles: true })
             );
-            fakeInput.blur();
-            fakeInput.focus();
+            // A click also works when the browser window is not active (CI). focus() does not.
+            fakeInput.click();
 
             expect(fakeInput.value).not.to.equal('');
             expect(control.value).not.to.equal('');
