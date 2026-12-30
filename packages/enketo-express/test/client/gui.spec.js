@@ -195,6 +195,30 @@ describe('vex dialog accessibility', () => {
         expect(document.activeElement).to.equal(widget);
     });
 
+    // In Pages mode, the press on Next blurs the field first (swipe handler in page.js).
+    // The alert opens, and then the same press gives focus to Next.
+    it('a strict error alert takes focus back while it is open, not while it closes', () => {
+        const field = add('<input type="text">');
+        const next = add('<button type="button">Next</button>');
+        const moveFocusTo = (el) => {
+            el.focus();
+            // focus() fires no focusin when the browser window is not active (CI).
+            el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        };
+        gui.alertStrictError('msg', field);
+        const ok = content().querySelector('.vex-dialog-button');
+
+        moveFocusTo(next);
+        expect(document.activeElement).to.equal(ok);
+
+        ok.click();
+        moveFocusTo(next);
+        expect(document.activeElement).to.equal(next);
+        next.blur();
+        finishAllClosing();
+        expect(document.activeElement).to.equal(field);
+    });
+
     it('closing another alert that was opened from the body leaves focus on the body', () => {
         const field = add('<input type="text">');
         field.focus();
@@ -327,10 +351,10 @@ describe('vex dialog accessibility', () => {
         expect(await result).to.equal(false);
     });
 
-    it('an alert given a duration does not close itself', () => {
+    it('an alert does not close itself', () => {
         const spy = sinon.spy(vex.dialog, 'alert');
         try {
-            gui.alert('msg', 'heading', 'info', 2);
+            gui.alert('msg', 'heading', 'info');
             expect(spy.firstCall.args[0].autoClose).to.equal(undefined);
         } finally {
             spy.restore();

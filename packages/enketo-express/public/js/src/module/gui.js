@@ -163,8 +163,9 @@ function _getOpener() {
  *
  * @param {object} vexInstance - the instance that vex.dialog.* returns
  * @param {HTMLElement|null} opener - the element to give focus back to
+ * @param {boolean} [keepFocus] - focus that leaves the open dialog goes back to its first button
  */
-function _makeDialogAccessible(vexInstance, opener) {
+function _makeDialogAccessible(vexInstance, opener, keepFocus = false) {
     const { contentEl, closeEl, options } = vexInstance;
     const title = contentEl.querySelector('.vex-dialog-title');
 
@@ -196,11 +197,21 @@ function _makeDialogAccessible(vexInstance, opener) {
         () => vexInstance.isOpen
     );
 
+    const onFocusin = (event) => {
+        if (vexInstance.isOpen && !event.target.closest('.vex')) {
+            _getTabStops(contentEl)[0].focus();
+        }
+    };
+    if (keepFocus) {
+        document.addEventListener('focusin', onFocusin);
+    }
+
     // vex calls afterClose after its close animation, so another dialog may be open by then,
     // or the user may have moved focus to a form field.
     const { afterClose } = options;
     options.afterClose = function dialogAfterClose() {
         removeBodyKeys();
+        document.removeEventListener('focusin', onFocusin);
         if (afterClose) {
             afterClose.call(this);
         }
@@ -425,9 +436,10 @@ function feedback(message, heading = t('feedback.header')) {
  * @param { string } message - message to show
  * @param {string=} heading - heading to show
  * @param {string=} level - css class or normal (no styling) ('alert', 'info', 'warning', 'error', 'success', 'oc-strict-error')
- * @param {HTMLElement=} opener - element to give focus back to when the alert closes
+ * @param {HTMLElement=} refused - form control with a refused value: focus stays in the alert while it is open, and goes to this control when it closes
  */
-function alert(message, heading, level, opener = _getOpener()) {
+function alert(message, heading, level, refused) {
+    const opener = refused || _getOpener();
     level = level || 'error';
     vex.closeAll();
     const instance = vex.dialog.alert({
@@ -443,7 +455,7 @@ function alert(message, heading, level, opener = _getOpener()) {
         ],
         showCloseButton: true,
     });
-    _makeDialogAccessible(instance, opener);
+    _makeDialogAccessible(instance, opener, Boolean(refused));
 
     return Promise.resolve();
 }
@@ -642,6 +654,8 @@ function alertLoadErrorsOc(loadErrors) {
  * Shows the alert for a value that a strict check refuses.
  * The check runs in the change event. When the user leaves the field, the browser fires that
  * event with focus already on body, so the opener cannot come from document.activeElement.
+ * In Pages mode the event comes from the start of a mouse press (swipe handler in page.js).
+ * That press then moves focus to what the user pressed, so the alert must take focus back.
  *
  * @param {string} msg - message to show
  * @param {HTMLElement} control - form control with the refused value; gets focus when the alert closes
