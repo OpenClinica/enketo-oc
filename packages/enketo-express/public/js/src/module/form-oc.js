@@ -419,12 +419,12 @@ function updateInvalidAria(wrap) {
 }
 
 /**
- * OC a11y: announces (assertive) how many questions in the container are marked invalid.
- * Called where a validation resolved false; it changes nothing else.
+ * OC a11y: the text that tells how many questions in the container are marked invalid.
  *
  * @param {Element} [container] - the validated part of the form, default: the whole form
+ * @return {string} the text, empty if no question is marked invalid
  */
-Form.prototype.announceInvalid = function (container = this.view.html) {
+Form.prototype.getInvalidMessage = function (container = this.view.html) {
     const selector = [
         '.invalid-value',
         '.invalid-required',
@@ -441,8 +441,20 @@ Form.prototype.announceInvalid = function (container = this.view.html) {
         (el) => !marked.some((other) => other !== el && el.contains(other))
     ).length;
 
-    if (count) {
-        announce(t('constraint.attention', { count }), { assertive: true });
+    return count ? t('constraint.attention', { count }) : '';
+};
+
+/**
+ * OC a11y: announces (assertive) how many questions in the container are marked invalid.
+ * Called where a validation resolved false; it changes nothing else.
+ *
+ * @param {Element} [container] - the validated part of the form, default: the whole form
+ */
+Form.prototype.announceInvalid = function (container) {
+    const message = this.getInvalidMessage(container);
+
+    if (message) {
+        announce(message, { assertive: true });
     }
 };
 
