@@ -163,6 +163,74 @@ describe('vex dialog accessibility', () => {
         expect(document.activeElement).to.equal(opener);
     });
 
+    // The strict check runs in the change event. The browser fires it while the field
+    // loses focus, when document.activeElement is already the body.
+    it('closing a strict error alert returns focus to the field that was left', () => {
+        const field = add('<input type="text">');
+        let activeAtChange;
+        field.addEventListener('change', () => {
+            activeAtChange = document.activeElement;
+            gui.alertStrictError('msg', field);
+        });
+        field.focus();
+        document.execCommand('insertText', false, '0');
+        field.blur();
+        expect(activeAtChange).to.equal(document.body);
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(field);
+    });
+
+    it('closing a strict error alert gives focus to the widget of a hidden control', () => {
+        const control = add('<input type="text" style="display: none">');
+        const widget = add('<input type="text">');
+        control.addEventListener('applyfocus', () => widget.focus());
+        gui.alertStrictError('msg', control);
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(widget);
+    });
+
+    // In Pages mode, the press on Next blurs the field first (swipe handler in page.js).
+    // The alert opens, and then the same press gives focus to Next.
+    it('a strict error alert takes focus back while it is open, not while it closes', () => {
+        const field = add('<input type="text">');
+        const next = add('<button type="button">Next</button>');
+        const moveFocusTo = (el) => {
+            el.focus();
+            // focus() fires no focusin when the browser window is not active (CI).
+            el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        };
+        gui.alertStrictError('msg', field);
+        const ok = content().querySelector('.vex-dialog-button');
+
+        moveFocusTo(next);
+        expect(document.activeElement).to.equal(ok);
+
+        ok.click();
+        moveFocusTo(next);
+        expect(document.activeElement).to.equal(next);
+        next.blur();
+        finishAllClosing();
+        expect(document.activeElement).to.equal(field);
+    });
+
+    it('closing another alert that was opened from the body leaves focus on the body', () => {
+        const field = add('<input type="text">');
+        field.focus();
+        field.blur();
+        gui.alert('msg');
+
+        content().querySelector('.vex-dialog-button').click();
+        finishAllClosing();
+
+        expect(document.activeElement).to.equal(document.body);
+    });
+
     // The Complete button is disabled (btnBusyState) while Confirm Completion is open.
     it('closing returns focus to an opener that was disabled at open, once it is enabled again', async () => {
         const opener = add('<button type="button">open</button>');
@@ -283,10 +351,10 @@ describe('vex dialog accessibility', () => {
         expect(await result).to.equal(false);
     });
 
-    it('an alert given a duration does not close itself', () => {
+    it('an alert does not close itself', () => {
         const spy = sinon.spy(vex.dialog, 'alert');
         try {
-            gui.alert('msg', 'heading', 'info', 2);
+            gui.alert('msg', 'heading', 'info');
             expect(spy.firstCall.args[0].autoClose).to.equal(undefined);
         } finally {
             spy.restore();
