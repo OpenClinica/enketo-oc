@@ -540,10 +540,11 @@ function _close(options = { autoQueries: false, reasons: false }) {
     // to catch required fields that were never interacted with.
     // TODO: can we ignore calculations?
     if (
-        settings.type !== 'edit' &&
-        (Object.keys(fieldSubmissionQueue.get()).length === 0 ||
-            !fieldSubmissionQueue.enabled) &&
-        fieldSubmissionQueue.submittedCounter === 0
+        isUntouched(
+            settings.type,
+            fieldSubmissionQueue,
+            pendingFieldSubmissions
+        )
     ) {
         return form.validate().then((valid) => {
             if (!valid) {
@@ -723,6 +724,15 @@ function _close(options = { autoQueries: false, reasons: false }) {
             });
     });
 }
+
+// A submission that is being prepared is not in the queue yet, and one that is being sent has already left it but is
+// not counted as submitted yet (OC-29584).
+const isUntouched = (type, queue, pendingSubmissions) =>
+    type !== 'edit' &&
+    (Object.keys(queue.get()).length === 0 || !queue.enabled) &&
+    queue.submittedCounter === 0 &&
+    !queue.submissionOngoing &&
+    pendingSubmissions.length === 0;
 
 const LEAVE_ANYWAY = 'leave-anyway';
 
@@ -1870,7 +1880,7 @@ function postHeartbeat() {
     }
 }
 
-export { isLeaveAnyway, LEAVE_ANYWAY };
+export { isLeaveAnyway, isUntouched, LEAVE_ANYWAY };
 
 export default {
     init,
