@@ -384,6 +384,54 @@ describe('Transformation Controller', () => {
             );
         });
 
+        [
+            {
+                description:
+                    'passes the token on for the authenticated form-service path (OC-30019)',
+                url: 'https://kpi.example.com/form-service/api/auth/encrypted-versions/1/artifacts/a.xml',
+                expected: 'Bearer abc',
+            },
+            {
+                description:
+                    'does not pass the token on for other paths (OC-30019)',
+                url: 'https://kpi.example.com/a.xml',
+                expected: undefined,
+            },
+            {
+                description:
+                    'does not pass the token on when the path is only in the query (OC-30019)',
+                url: 'https://kpi.example.com/a.xml?x=/api/auth/encrypted-versions/',
+                expected: undefined,
+            },
+            {
+                description: 'does not pass the token on over http (OC-30019)',
+                url: 'http://kpi.example.com/form-service/api/auth/encrypted-versions/1/artifacts/a.xml',
+                expected: undefined,
+            },
+            {
+                description:
+                    'does not pass the token on when the path is only a part of the path (OC-30019)',
+                url: 'https://kpi.example.com/other/form-service/api/auth/encrypted-versions/1/artifacts/a.xml',
+                expected: undefined,
+            },
+        ].forEach(({ description, url, expected }) => {
+            it(description, async () => {
+                const getPreviewXForm = sandbox
+                    .stub(communicator, 'getPreviewXForm')
+                    .rejects(Object.assign(new Error('stop'), { status: 404 }));
+
+                await request(app)
+                    .post(`${basePath}/transform/xform`)
+                    .set('Authorization', 'Bearer abc')
+                    .type('form')
+                    .send(`xformUrl=${encodeURIComponent(url)}`)
+                    .expect(404);
+
+                expect(getPreviewXForm.firstCall.args[0]).to.equal(url);
+                expect(getPreviewXForm.firstCall.args[2]).to.equal(expected);
+            });
+        });
+
         it('rejects hosts that are not allowed', async () => {
             const getPreviewXForm = sandbox.stub(
                 communicator,

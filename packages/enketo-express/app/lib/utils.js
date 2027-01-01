@@ -273,6 +273,13 @@ function isAllowedPreviewFormUrl(url, hosts) {
 
     // `host` has the port only when it is not the scheme's default port
     const { host } = parsed;
+
+    // OC-30019: `new URL` keeps characters such as "{" in the host, but the request
+    // library ends the host there, so it would send the request to another host.
+    if (!/^[a-z0-9._[\]:-]+$/.test(host)) {
+        return 'invalid';
+    }
+
     const allowed = hosts.some((item) => {
         const entry = item.toLowerCase();
 
@@ -285,6 +292,22 @@ function isAllowedPreviewFormUrl(url, hosts) {
 
     // A user name or password could be sent as an Authorization header
     return parsed.username || parsed.password ? 'invalid' : 'ok';
+}
+
+/**
+ * OC-30019: whether a preview form URL is on form-service's authenticated path
+ * and uses https. The user's token may not be sent to any other URL.
+ *
+ * @param {string} url - valid form URL
+ * @return {boolean} result
+ */
+function isAuthPreviewFormUrl(url) {
+    const { protocol, pathname } = new URL(url);
+
+    return (
+        protocol === 'https:' &&
+        pathname.startsWith('/form-service/api/auth/encrypted-versions/')
+    );
 }
 
 module.exports = {
@@ -300,4 +323,5 @@ module.exports = {
     insecureAes192Encrypt,
     preserveURLParser,
     isAllowedPreviewFormUrl,
+    isAuthPreviewFormUrl,
 };

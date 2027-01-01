@@ -579,6 +579,39 @@ describe('Communicator Library', () => {
             expect(xform).to.equal('<h:html/>');
         });
 
+        it('sends the authorization value when given (OC-30019)', async () => {
+            nock('https://kpi.example.com', {
+                reqheaders: { authorization: 'Bearer abc' },
+            })
+                .get('/f.xml')
+                .reply(200, '<h:html/>');
+
+            const xform = await communicator.getPreviewXForm(
+                'https://kpi.example.com/f.xml',
+                undefined,
+                'Bearer abc'
+            );
+
+            expect(xform).to.equal('<h:html/>');
+        });
+
+        // The host check sees the decoded host, but `url.parse`, used by the
+        // request library, ends the host at "%"
+        [
+            'https://kpi%2eexample.com/a%20b.xml',
+            'https://%6bpi.example.com/a%20b.xml',
+        ].forEach((url) => {
+            it(`requests the host that was checked for ${url} (OC-30019)`, async () => {
+                nock('https://kpi.example.com')
+                    .get('/a%20b.xml')
+                    .reply(200, '<h:html/>');
+
+                expect(await communicator.getPreviewXForm(url)).to.equal(
+                    '<h:html/>'
+                );
+            });
+        });
+
         it('does not follow redirects', async () => {
             nock('https://kpi.example.com')
                 .get('/f.xml')

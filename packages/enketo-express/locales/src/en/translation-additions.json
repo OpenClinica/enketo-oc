@@ -200,5 +200,8 @@
         "remove": {
             "btn": "Remove"
         }
+    },
+    "error": {
+        "previewauth": "This preview could not be opened because your login could not be confirmed. Close it and open it again from Study Designer."
     }
 }

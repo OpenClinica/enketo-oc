@@ -6,6 +6,7 @@
 
 import utils from '../../public/js/src/module/utils';
 import connection from '../../public/js/src/module/connection';
+import { t } from '../../public/js/src/module/translator';
 import settings from '../../public/js/src/module/settings';
 import store from '../../public/js/src/module/store';
 
@@ -310,6 +311,75 @@ describe('Connection', () => {
             expect(actual.media).to.deep.equal({
                 'a.png': 'data:,',
                 'b.png': 'data:,',
+            });
+        });
+
+        describe('protected preview forms (OC-30019)', () => {
+            const protectedUrl =
+                'https://b.test/form-service/api/auth/encrypted-versions/1/artifacts/b.test:form-preview.xml';
+
+            /** @type {number} */
+            let status;
+            let fetchStub;
+
+            beforeEach(() => {
+                status = 200;
+                window.fetch.restore();
+                fetchStub = sandbox
+                    .stub(window, 'fetch')
+                    .callsFake(async () => ({
+                        ok: status === 200,
+                        status,
+                        json: async () =>
+                            status === 200
+                                ? { form: '<form/>', model: '<model/>' }
+                                : { status, message: 'Request failed.' },
+                    }));
+
+                // The test page itself is in an iframe of Karma
+                sandbox.stub(window.parent, 'postMessage').callsFake(() => {
+                    window.dispatchEvent(
+                        new MessageEvent('message', {
+                            source: window.parent,
+                            data: { type: 'oc-preview-token', token: 'abc' },
+                        })
+                    );
+                });
+            });
+
+            it('sends the token with the transform request', async () => {
+                await connection.getFormParts({
+                    xformUrl: protectedUrl,
+                    isPreview: true,
+                });
+
+                const [url, options] = fetchStub.firstCall.args;
+
+                expect(url).to.equal(`${basePath}/transform/xform`);
+                expect(options.headers.Authorization).to.equal('Bearer abc');
+                expect(options.body).to.equal(
+                    `xformUrl=${encodeURIComponent(protectedUrl)}`
+                );
+            });
+
+            it('shows a clear error when the token is rejected', async () => {
+                status = 401;
+
+                /** @type {Error | null} */
+                let caught = null;
+
+                try {
+                    await connection.getFormParts({
+                        xformUrl: protectedUrl,
+                        isPreview: true,
+                    });
+                } catch (error) {
+                    caught = error;
+                }
+
+                expect(caught.status).to.equal(403);
+                expect(caught.message).to.equal(t('error.previewauth'));
+                expect(caught.message).not.to.equal('Request failed.');
             });
         });
 
