@@ -14,6 +14,11 @@ import {
 } from './last-saved';
 import { geoJSONExternalInstance } from './geojson';
 import { replaceMediaSources } from './media';
+import {
+    isAuthPreviewUrl,
+    loadAuthMedia,
+    requestPreviewToken,
+} from './preview-auth';
 
 /**
  * @typedef {import('../../../../app/models/record-model').EnketoRecord} EnketoRecord
@@ -455,14 +460,42 @@ const getExternalData = async (survey, model, options = {}) => {
 };
 
 /**
+ * OC-30019: form-service only serves this form, and its media, with a token.
+ *
+ * @param {string} xformURL
+ */
+const transformAuthPreviewXForm = async (xformURL) => {
+    try {
+        const token = await requestPreviewToken();
+        const transformed = await _postData(
+            getTransformURL(settings.basePath),
+            { xformUrl: xformURL },
+            { Authorization: `Bearer ${token}` }
+        );
+
+        return await loadAuthMedia(transformed, xformURL, token);
+    } catch (error) {
+        if (error.status === 401) {
+            // Not 401, because that redirects to the login page.
+            error.status = 403;
+            error.message = t('error.previewauth');
+        }
+
+        throw error;
+    }
+};
+
+/**
  * @param {string} xformURL
  */
 const transformPreviewXForm = async (xformURL) => {
     // OC-28872: transform on the server. Browsers are removing XSLT, which
     // `enketo-transformer/web` needs (Chrome removes it on Nov 17).
-    const transformed = await _postData(getTransformURL(settings.basePath), {
-        xformUrl: xformURL,
-    });
+    const transformed = isAuthPreviewUrl(xformURL)
+        ? await transformAuthPreviewXForm(xformURL)
+        : await _postData(getTransformURL(settings.basePath), {
+              xformUrl: xformURL,
+          });
 
     // Since media attachments will not be available for preview-by-URL, map
     // media file names to empty `data:` URLs.
@@ -576,20 +609,21 @@ async function getFormParts(props) {
     return populateLastSavedInstances(survey, lastSavedRecord);
 }
 
-function _postData(url, data = {}) {
-    return _request(url, 'POST', data);
+function _postData(url, data = {}, headers = {}) {
+    return _request(url, 'POST', data, headers);
 }
 
 function _getData(url, data = {}) {
     return _request(url, 'GET', data);
 }
 
-function _request(url, method = 'POST', data = {}) {
+function _request(url, method = 'POST', data = {}, headers = {}) {
     const options = {
         method,
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
             Accept: 'application/json',
+            ...headers,
         },
     };
     // add data

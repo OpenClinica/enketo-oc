@@ -235,6 +235,27 @@ describe('Utilities', () => {
     });
 
     describe('isAllowedPreviewFormUrl', () => {
+        // `url.parse`, used for the request, ends the host at these characters
+        ['{', '}', "'", '"', ';', '`'].forEach((character) => {
+            it(`rejects a host with ${character} (OC-30019)`, () => {
+                expect(
+                    utils.isAllowedPreviewFormUrl(
+                        `https://127.0.0.9${character}.example.com/a.xml`,
+                        ['.example.com']
+                    )
+                ).to.equal('invalid');
+            });
+        });
+
+        it('accepts a port and a hyphenated host (OC-30019)', () => {
+            expect(
+                utils.isAllowedPreviewFormUrl(
+                    'https://my-host.example.com:8443/a.xml',
+                    ['my-host.example.com:8443']
+                )
+            ).to.equal('ok');
+        });
+
         const hosts = [
             'kpi.example.com',
             '.forms.example.org',

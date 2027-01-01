@@ -75,20 +75,27 @@ function getXForm(survey) {
 }
 
 /**
- * OC-28872: obtains an XForm for preview-by-URL. No cookies or credentials are
- * sent, and redirects are not followed, so the fetch stays on the allowed host.
+ * OC-28872: obtains an XForm for preview-by-URL. No cookies are sent, and
+ * redirects are not followed, so the fetch stays on the allowed host.
  * The response is read as a stream and given up above `maxSize` bytes (413).
  *
  * @static
  * @param {string} url - form URL, already checked against "preview form hosts"
  * @param {number} [maxSize] - largest response accepted, in bytes
+ * @param {string} [authorization] - Authorization header value (OC-30019)
  * @return { Promise<string> } a Promise that resolves with the XForm text
  */
-function getPreviewXForm(url, maxSize = PREVIEW_XFORM_MAX_SIZE) {
+function getPreviewXForm(
+    url,
+    maxSize = PREVIEW_XFORM_MAX_SIZE,
+    authorization = null
+) {
     return new Promise((resolve, reject) => {
         const options = getUpdatedRequestOptions({
-            url,
+            // `href` has the host that was checked; `request` reads the raw URL differently
+            url: new URL(url).href,
             followRedirect: false,
+            headers: authorization ? { Authorization: authorization } : {},
         });
         const chunks = [];
         let size = 0;

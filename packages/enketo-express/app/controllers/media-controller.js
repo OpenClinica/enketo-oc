@@ -11,12 +11,15 @@ const router = express.Router();
 const debug = require('debug')('enketo:media-controller');
 const { ResponseError } = require('../lib/custom-error');
 const mediaLib = require('../lib/media');
+const utils = require('../lib/utils');
+const config = require('../models/config-model').server;
 
 module.exports = (app) => {
     app.use(`${app.get('base path')}/media`, router);
 };
 
 router.get('/get/*', getMedia);
+router.get('/preview', getPreviewMedia);
 
 function _isPrintView(req) {
     const refererQuery =
@@ -84,6 +87,39 @@ async function getMedia(req, res, next) {
         }
     } catch (error) {
         next(error);
+    }
+}
+
+/**
+ * OC-30019: serves a media file of a preview form on form-service's authenticated
+ * path, with the user's token. Only for that path on the "preview form hosts".
+ *
+ * @param {module:api-controller~ExpressRequest} req - HTTP request
+ * @param {module:api-controller~ExpressResponse} res - HTTP response
+ * @param {Function} next - Express callback
+ */
+function getPreviewMedia(req, res, next) {
+    const mediaUrl = String(req.query.url);
+    const authorization = req.get('Authorization');
+    const check = utils.isAllowedPreviewFormUrl(
+        mediaUrl,
+        config['preview form hosts'] || []
+    );
+
+    if (check !== 'ok' || !utils.isAuthPreviewFormUrl(mediaUrl)) {
+        next(new ResponseError(403, 'Forbidden'));
+    } else if (!authorization) {
+        next(new ResponseError(401, 'Unauthorized'));
+    } else {
+        const options = communicator.getUpdatedRequestOptions({
+            // `href` is encoded, which the request library needs
+            url: new URL(mediaUrl).href,
+            followRedirect: false,
+            headers: { Authorization: authorization },
+        });
+
+        delete options.method;
+        _pipeMedia(options, req, res, next);
     }
 }
 

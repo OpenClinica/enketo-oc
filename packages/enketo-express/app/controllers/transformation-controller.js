@@ -188,7 +188,13 @@ async function getPreviewParts(req, res, next) {
             );
         }
 
-        const xform = await communicator.getPreviewXForm(xformUrl);
+        const xform = utils.isAuthPreviewFormUrl(xformUrl)
+            ? await communicator.getPreviewXForm(
+                  xformUrl,
+                  undefined,
+                  req.get('Authorization')
+              )
+            : await communicator.getPreviewXForm(xformUrl);
         const { form, model, languageMap } = await transformer.transform({
             xform,
             openclinica: true,
